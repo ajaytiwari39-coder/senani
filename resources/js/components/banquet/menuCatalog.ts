@@ -1,8 +1,10 @@
 // -------------------------------------------------------------
-// Official Docx Menu Catalogs (Extracted from 499, 799, 999 docx)
+// Official Docx Menu Catalogs (Fooding Tiers: 599, 799, 999 + legacy fallbacks)
 // -------------------------------------------------------------
+export type MenuCatalogTierKey = 599 | 799 | 999 | 499 | 1199;
+
 export interface MenuCatalogTier {
-    tier: 499 | 799 | 999 | 1199;
+    tier: MenuCatalogTierKey;
     title: string;
     welcomeDrinksCount: number;
     hotDrinksCount: number;
@@ -33,38 +35,41 @@ export interface MenuCatalogTier {
     liveCounters: string[];
 }
 
-export const menuCatalogs: Record<499 | 799 | 999 | 1199, MenuCatalogTier> = {
-    499: {
-        tier: 499,
-        title: 'Executive Vegetarian Buffet (₹499)',
-        welcomeDrinksCount: 2,
-        hotDrinksCount: 1,
-        soupsCount: 0,
-        startersCount: 3,
-        dalCount: 1,
-        paneerCount: 1,
-        dryVegCount: 1,
-        gravyVegCount: 0,
-        riceCount: 1,
-        raitaCount: 1,
-        breadsCount: 4,
-        dessertsCount: 1,
-        liveCountersCount: 0,
-        welcomeDrinks: ['Sprite', 'Coke', 'Fanta', 'Limca', 'Special Sarbat'],
-        hotDrinks: ['Tea (Regular, Masala, Ginger, Green, Lemon)', 'Coffee'],
-        soups: [],
-        starters: ['Veg Manchurian Dry', 'Chilli Potato', 'Cocktail Samosa', 'Cheese Nuggets', 'Fried Masala Idly', 'Peri Peri French Fries'],
-        dal: ['Dal Tadka', 'Dal Fry', 'Rajma Masala', 'Chana Masala'],
-        paneer: ['Paneer Butter Masala', 'Paneer Do Pyaaza', 'Palak Paneer', 'Matar Paneer'],
-        dryVeg: ['Jeera Aloo', 'Mix Veg', 'Aloo Gobhi'],
-        gravyVeg: [],
-        rice: ['Jeera Rice', 'Plain Rice'],
-        raita: ['Boondi Raita', 'Mix Veg Raita'],
-        breads: ['Tandoori Plain Roti', 'Tandoori Butter Roti', 'Butter Naan', 'Lachha Parantha', 'Poori', 'Kachauri'],
-        desserts: ['Hot Gulab Jamun', 'Rasgulla', 'Ice Cream', 'Lauki Halwa'],
-        salads: ['Sirka Pyaaz', 'Green Salad', 'Achaar', 'Chutney', 'Water', 'Sprouts'],
-        liveCounters: [],
-    },
+const tier599Catalog: MenuCatalogTier = {
+    tier: 599,
+    title: 'Executive Vegetarian Buffet (₹599)',
+    welcomeDrinksCount: 2,
+    hotDrinksCount: 1,
+    soupsCount: 0,
+    startersCount: 3,
+    dalCount: 1,
+    paneerCount: 1,
+    dryVegCount: 1,
+    gravyVegCount: 0,
+    riceCount: 1,
+    raitaCount: 1,
+    breadsCount: 4,
+    dessertsCount: 1,
+    liveCountersCount: 0,
+    welcomeDrinks: ['Sprite', 'Coke', 'Fanta', 'Limca', 'Special Sarbat'],
+    hotDrinks: ['Tea (Regular, Masala, Ginger, Green, Lemon)', 'Coffee'],
+    soups: [],
+    starters: ['Veg Manchurian Dry', 'Chilli Potato', 'Cocktail Samosa', 'Cheese Nuggets', 'Fried Masala Idly', 'Peri Peri French Fries'],
+    dal: ['Dal Tadka', 'Dal Fry', 'Rajma Masala', 'Chana Masala'],
+    paneer: ['Paneer Butter Masala', 'Paneer Do Pyaaza', 'Palak Paneer', 'Matar Paneer'],
+    dryVeg: ['Jeera Aloo', 'Mix Veg', 'Aloo Gobhi'],
+    gravyVeg: [],
+    rice: ['Jeera Rice', 'Plain Rice'],
+    raita: ['Boondi Raita', 'Mix Veg Raita'],
+    breads: ['Tandoori Plain Roti', 'Tandoori Butter Roti', 'Butter Naan', 'Lachha Parantha', 'Poori', 'Kachauri'],
+    desserts: ['Hot Gulab Jamun', 'Rasgulla', 'Ice Cream', 'Lauki Halwa'],
+    salads: ['Sirka Pyaaz', 'Green Salad', 'Achaar', 'Chutney', 'Water', 'Sprouts'],
+    liveCounters: [],
+};
+
+export const menuCatalogs: Record<MenuCatalogTierKey, MenuCatalogTier> = {
+    599: tier599Catalog,
+    499: tier599Catalog,
     799: {
         tier: 799,
         title: 'Royal Deluxe Buffet (₹799)',
@@ -159,3 +164,11 @@ export const menuCatalogs: Record<499 | 799 | 999 | 1199, MenuCatalogTier> = {
         liveCounters: ['Woodfired Pizza Counter', 'Pasta in Red & White Sauce', 'Dimsum & Momos Counter', 'Live Dosa & Uttapam', 'Live Tawa Chaat', 'Pani Poori (5 Flavors)', 'Waffle & Crepes', 'Mocktail Bar'],
     },
 };
+
+export function getMenuCatalog(tier?: number): MenuCatalogTier {
+    if (tier === 599 || tier === 499 || tier === 899) return menuCatalogs[599];
+    if (tier === 799 || tier === 1099) return menuCatalogs[799];
+    if (tier === 999 || tier === 1299) return menuCatalogs[999];
+    if (tier === 1199) return menuCatalogs[1199];
+    return menuCatalogs[799];
+}

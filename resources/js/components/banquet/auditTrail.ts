@@ -136,6 +136,9 @@ export function diffInquiryChanges(before: Record<string, any>, after: Record<st
     if (before.bainaBoxes !== after.bainaBoxes) {
         diffs.push(`Baina Boxes: ${before.bainaBoxes || 0} ➔ ${after.bainaBoxes || 0} Boxes`);
     }
+    if (before.hiTeaPax !== after.hiTeaPax) {
+        diffs.push(`Hi Tea: ${before.hiTeaPax || 0} ➔ ${after.hiTeaPax || 0} Pax`);
+    }
     if (before.mandapServingsPax !== after.mandapServingsPax) {
         diffs.push(`Mandap Servings: ${before.mandapServingsPax || 0} ➔ ${after.mandapServingsPax || 0} Pax`);
     }
@@ -150,13 +153,13 @@ export function diffInquiryChanges(before: Record<string, any>, after: Record<st
         diffs.push(`Decor Package: ${before.decorPackageType || 'none'} ➔ ${after.decorPackageType || 'none'}`);
     }
     if (before.soundMicSetup !== after.soundMicSetup) {
-        diffs.push(`Sound & Mic: ${after.soundMicSetup ? 'Enabled (+₹7,000)' : 'Disabled'}`);
+        diffs.push(`Sound & Mic: ${after.soundMicSetup ? 'Enabled (+₹10,000)' : 'Disabled'}`);
     }
     if (before.projectorSetup !== after.projectorSetup) {
-        diffs.push(`Projector & Screen: ${after.projectorSetup ? 'Enabled (+₹5,000)' : 'Disabled'}`);
+        diffs.push(`Projector & Screen: ${after.projectorSetup ? 'Enabled (+₹8,000)' : 'Disabled'}`);
     }
     if (before.ledWallSetup !== after.ledWallSetup) {
-        diffs.push(`LED Video Wall: ${after.ledWallSetup ? 'Enabled (+₹12,000)' : 'Disabled'}`);
+        diffs.push(`LED Video Wall: ${after.ledWallSetup ? 'Enabled (+₹16,000)' : 'Disabled'}`);
     }
 
     // Discount

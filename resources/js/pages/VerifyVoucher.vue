@@ -20,6 +20,7 @@ import {
     ExternalLink
 } from 'lucide-vue-next';
 import { renderSlimBarcode, generateQrCodeDataUrl, type BanquetAuditEntry } from '@/components/banquet/auditTrail';
+import { VENUE_LABELS } from '@/components/banquet/pricing';
 import { menuCatalogs } from '@/components/banquet/menuCatalog';
 
 interface VerifyInquiry {
@@ -122,15 +123,7 @@ onMounted(async () => {
 });
 
 const venueLabels = computed(() => {
-    const map: Record<string, string> = {
-        swarnmahal: 'Swarnmahal (-1)',
-        swarnim: 'Swarnim (G)',
-        swadhistam: 'Swadhistam (1)',
-        lawn: 'Lawn',
-        pisces: 'Pisces Rooftop',
-        mandap: 'Mandap Hall',
-    };
-    return (currentInquiry.value.selectedVenues || []).map(v => map[v] || v).join(' + ');
+    return (currentInquiry.value.selectedVenues || []).map(v => VENUE_LABELS[v] || v).join(' + ');
 });
 </script>
 

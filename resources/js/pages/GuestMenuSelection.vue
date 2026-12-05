@@ -27,7 +27,8 @@ import {
     X,
 } from 'lucide-vue-next';
 import { type BanquetInquiry } from '@/components/banquet/InquiryWizardModal.vue';
-import { menuCatalogs, type MenuCatalogTier } from '@/components/banquet/menuCatalog';
+import { getMenuCatalog, type MenuCatalogTier } from '@/components/banquet/menuCatalog';
+import { FOODING_RATES } from '@/components/banquet/pricing';
 import { renderSlimBarcode, generateDigitalSignature } from '@/components/banquet/auditTrail';
 import { printElement, downloadElementAsPdf } from '@/components/banquet/printService';
 import { decodeGuestPayload } from '@/components/banquet/guestShare';
@@ -64,6 +65,7 @@ const defaultInquiry: BanquetInquiry = {
     engagementBreakfastPax: 0,
     regularBreakfastPax: 0,
     bainaBoxes: 0,
+    hiTeaPax: 0,
     mandapServingsPax: 0,
     roomsNeeded: 0,
     roomArrival: '16:00',
@@ -249,10 +251,7 @@ const handleManagerUnlock = () => {
 // Menu Catalog for current tier
 const catalog = computed<MenuCatalogTier>(() => {
     const tier = currentInquiry.value.menuRateTier || 799;
-    if (tier === 499 || tier === 799 || tier === 999 || tier === 1199) {
-        return menuCatalogs[tier];
-    }
-    return menuCatalogs[799];
+    return getMenuCatalog(tier);
 });
 
 // Render Slim Barcode
@@ -356,6 +355,7 @@ onMounted(async () => {
                     engagementBreakfastPax: decoded.eb ?? defaultInquiry.engagementBreakfastPax,
                     regularBreakfastPax: decoded.rb ?? defaultInquiry.regularBreakfastPax,
                     bainaBoxes: decoded.bb ?? defaultInquiry.bainaBoxes,
+                    hiTeaPax: decoded.ht ?? defaultInquiry.hiTeaPax,
                     mandapServingsPax: decoded.mb ?? defaultInquiry.mandapServingsPax,
                     specialArrangements: decoded.notes ?? defaultInquiry.specialArrangements,
                     digitalSignature: decoded.sig ?? defaultInquiry.digitalSignature,
@@ -439,6 +439,7 @@ const saveGuestPreferences = () => {
                     engagementBreakfastPax: currentInquiry.value.engagementBreakfastPax,
                     regularBreakfastPax: currentInquiry.value.regularBreakfastPax,
                     bainaBoxes: currentInquiry.value.bainaBoxes,
+                    hiTeaPax: currentInquiry.value.hiTeaPax,
                     mandapServingsPax: currentInquiry.value.mandapServingsPax,
                     specialArrangements: currentInquiry.value.specialArrangements,
                 };
@@ -473,7 +474,7 @@ const shareSelectionsToWhatsApp = () => {
     const count = currentInquiry.value.selectedMenuCatalogItems?.length || 0;
     const items = (currentInquiry.value.selectedMenuCatalogItems || []).map(it => `• ${it}`).join('\n');
     const msg = encodeURIComponent(
-        `Namaste Senani Banquet Team,\n\nI have finalized my catering menu choices for Voucher #${currentInquiry.value.voucherNo} (${currentInquiry.value.guestName}):\n\n📅 Date: ${currentInquiry.value.functionDateFrom}\n👥 Pax: ${currentInquiry.value.paxGuaranteed} Guests\n🍽️ Selected Dishes (${count}):\n${items}\n\n☕ Extra Services:\n- Engagement Breakfast: ${currentInquiry.value.engagementBreakfastPax || 0} pax\n- Regular Breakfast: ${currentInquiry.value.regularBreakfastPax || 0} pax\n- Baina Boxes: ${currentInquiry.value.bainaBoxes || 0} pcs\n- Mandap Servings: ${currentInquiry.value.mandapServingsPax || 0} pax\n\n📝 Special Dietary / Setup Notes:\n${currentInquiry.value.specialArrangements || 'None'}\n\nPlease proceed with kitchen preparations. Thank you!`
+        `Namaste Senani Banquet Team,\n\nI have finalized my catering menu choices for Voucher #${currentInquiry.value.voucherNo} (${currentInquiry.value.guestName}):\n\n📅 Date: ${currentInquiry.value.functionDateFrom}\n👥 Pax: ${currentInquiry.value.paxGuaranteed} Guests\n🍽️ Selected Dishes (${count}):\n${items}\n\n☕ Extra Services:\n- Engagement Breakfast: ${currentInquiry.value.engagementBreakfastPax || 0} pax\n- Regular Breakfast: ${currentInquiry.value.regularBreakfastPax || 0} pax\n- Baina Boxes: ${currentInquiry.value.bainaBoxes || 0} pcs\n- Hi Tea: ${currentInquiry.value.hiTeaPax || 0} pax\n- Mandap Servings: ${currentInquiry.value.mandapServingsPax || 0} pax\n\n📝 Special Dietary / Setup Notes:\n${currentInquiry.value.specialArrangements || 'None'}\n\nPlease proceed with kitchen preparations. Thank you!`
     );
     window.open(`https://wa.me/919794152223?text=${msg}`, '_blank');
 };
@@ -1351,9 +1352,9 @@ const handleDownloadPdf = async () => {
                     <span class="text-[10px] text-slate-400">Optional Client Requests</span>
                 </div>
 
-                <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+                <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3 text-xs">
                     <div class="p-2.5 rounded-xl border border-slate-200 bg-slate-50/60 space-y-1">
-                        <label class="block text-[11px] font-bold text-slate-700">Engagement Breakfast (@₹200)</label>
+                        <label class="block text-[11px] font-bold text-slate-700">Engagement Breakfast (@₹{{ FOODING_RATES.engagementBreakfast }})</label>
                         <input
                             v-model.number="currentInquiry.engagementBreakfastPax"
                             type="number"
@@ -1364,7 +1365,7 @@ const handleDownloadPdf = async () => {
                         />
                     </div>
                     <div class="p-2.5 rounded-xl border border-slate-200 bg-slate-50/60 space-y-1">
-                        <label class="block text-[11px] font-bold text-slate-700">Regular Breakfast (@₹300)</label>
+                        <label class="block text-[11px] font-bold text-slate-700">Regular Breakfast (@₹{{ FOODING_RATES.regularBreakfast }})</label>
                         <input
                             v-model.number="currentInquiry.regularBreakfastPax"
                             type="number"
@@ -1375,7 +1376,7 @@ const handleDownloadPdf = async () => {
                         />
                     </div>
                     <div class="p-2.5 rounded-xl border border-slate-200 bg-slate-50/60 space-y-1">
-                        <label class="block text-[11px] font-bold text-slate-700">Baina Boxes (@₹260)</label>
+                        <label class="block text-[11px] font-bold text-slate-700">Baina Boxes (@₹{{ FOODING_RATES.bainaBox }})</label>
                         <input
                             v-model.number="currentInquiry.bainaBoxes"
                             type="number"
@@ -1386,7 +1387,18 @@ const handleDownloadPdf = async () => {
                         />
                     </div>
                     <div class="p-2.5 rounded-xl border border-slate-200 bg-slate-50/60 space-y-1">
-                        <label class="block text-[11px] font-bold text-slate-700">Mandap Servings (@₹60)</label>
+                        <label class="block text-[11px] font-bold text-slate-700">Hi Tea (@₹{{ FOODING_RATES.hiTea }})</label>
+                        <input
+                            v-model.number="currentInquiry.hiTeaPax"
+                            type="number"
+                            min="0"
+                            :disabled="!isGuestEditing"
+                            placeholder="Pax Count"
+                            class="w-full h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-bold disabled:bg-slate-100"
+                        />
+                    </div>
+                    <div class="p-2.5 rounded-xl border border-slate-200 bg-slate-50/60 space-y-1">
+                        <label class="block text-[11px] font-bold text-slate-700">Mandap Servings (@₹{{ FOODING_RATES.mandapServing }})</label>
                         <input
                             v-model.number="currentInquiry.mandapServingsPax"
                             type="number"

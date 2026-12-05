@@ -64,6 +64,20 @@ import {
 import { printElement, downloadElementAsPdf } from './printService';
 import { generateBanquetVoucherVectorPdf } from './vectorPdfGenerator';
 import { buildGuestPortalUrl } from './guestShare';
+import {
+    VENUE_OPTIONS as venueOptions,
+    ENGAGEMENT_PACKAGE_RATES as engagementPackageRates,
+    DECOR_PACKAGE_RATES as decorPackageRates,
+    AV_RATES,
+    FOODING_RATES,
+    BASE_MENU_TIERS,
+    getEffectiveMenuRate,
+    PAX_LIMITS,
+    MEETING_BELOW_MIN_SURCHARGE,
+    DISCOUNT_LIMIT_PERCENTS,
+} from './pricing';
+import { getMenuCatalog, type MenuCatalogTier } from './menuCatalog';
+export type { MenuCatalogTier };
 
 export interface PaymentInstallment {
     id: string;
@@ -96,7 +110,7 @@ export interface BanquetInquiry {
     isEngagementPackage: boolean;
     engagementPackageType: 'none' | 'swarnim' | 'swarnmahal';
     isMeetingSetup: boolean;
-    menuRateTier: 0 | 499 | 799 | 999 | 1199;
+    menuRateTier: 0 | 599 | 799 | 999 | 499 | 1199;
     effectiveMenuRate: number;
     menuRate?: number;
     menuTitle: string;
@@ -106,6 +120,7 @@ export interface BanquetInquiry {
     engagementBreakfastPax: number;
     regularBreakfastPax: number;
     bainaBoxes: number;
+    hiTeaPax?: number;
     mandapServingsPax: number;
     // Rooms
     roomsNeeded: number;
@@ -203,7 +218,7 @@ const visibleSteps = computed(() => {
 // Wizard active step: strictly clamped to role authorization ceiling
 const currentStep = ref(Math.min(props.defaultStep || 1, maxAllowedStep.value));
 const showPrintPreview = ref(props.openPrintPreview || false);
-const activeMenuPreviewTier = ref<499 | 799 | 999 | 1199>(799);
+const activeMenuPreviewTier = ref<599 | 799 | 999>(799);
 
 watch(
     () => props.openPrintPreview,
@@ -212,52 +227,6 @@ watch(
     },
     { immediate: true }
 );
-
-// -------------------------------------------------------------
-// Official Venue Rates from Hotel Pleasant View Management
-// -------------------------------------------------------------
-const venueOptions = [
-    { id: 'swarnmahal', name: 'Swarnmahal (-1)', floor: 'Basement (-1)', price: 35000, capacityType: 'single' },
-    { id: 'swarnim', name: 'Swarnim (G)', floor: 'Ground Floor (G)', price: 40000, capacityType: 'single' },
-    { id: 'swadhistam', name: 'Swadhistam (1)', floor: '1st Floor (1)', price: 30000, capacityType: 'single' },
-    { id: 'lawn', name: 'Lawn', floor: 'Open Outdoor', price: 40000, capacityType: 'single' },
-    { id: 'pisces', name: 'Pisces Rooftop', floor: 'Rooftop Terrace', price: 40000, capacityType: 'single' },
-    { id: 'mandap', name: 'Mandap Hall', floor: 'Ritual Area', price: 5000, capacityType: 'mandap' },
-];
-
-// Engagement Bundled Packages
-const engagementPackageRates = {
-    none: 0,
-    swarnim: 45000, // Swarnim Hall with decoration + DJ setup
-    swarnmahal: 40000, // Swarnmahal Hall with decoration + DJ setup
-};
-
-// Decor Package Rates
-const decorPackageRates = {
-    none: 0,
-    standard: 30000, // DJ setup + Stage + Flower + Hall decor + Entrance + Selfie zone
-    wedding: 48000, // Walkway + Side gardening + Dual DJ (45,000) + Mandap decor (3,000)
-    grand: 60000, // Light + Tent + Flower decor + Theme stage + Speaker setup + Fooding decor
-};
-
-// AV Rates
-const AV_RATES = {
-    soundMic: 7000,
-    projector: 5000,
-    ledWall: 12000,
-};
-
-// Fooding Rates
-const FOODING_RATES = {
-    engagementBreakfast: 200, // per pax (old menu)
-    regularBreakfast: 300, // per pax
-    bainaBox: 260, // per pentagon box
-    mandapServing: 60, // per serving / pax
-    roomPerNight: 2500, // Room price @ 2,500
-};
-
-import { menuCatalogs, type MenuCatalogTier } from './menuCatalog';
-export type { MenuCatalogTier };
 
 const createBlankInquiry = (suggestedVoucher?: string): BanquetInquiry => ({
     voucherNo: suggestedVoucher || props.suggestedVoucherNo || '1',
@@ -285,6 +254,7 @@ const createBlankInquiry = (suggestedVoucher?: string): BanquetInquiry => ({
     engagementBreakfastPax: 0,
     regularBreakfastPax: 0,
     bainaBoxes: 0,
+    hiTeaPax: 0,
     mandapServingsPax: 0,
     roomsNeeded: 0,
     roomArrival: '',
@@ -390,20 +360,12 @@ watch(
 
 // -------------------------------------------------------------
 // Meeting Setup Menu Conversion Logic
-// 499 -> 799
-// 799 -> 999
-// 999 -> 1199
+// 599 -> 899
+// 799 -> 1099
+// 999 -> 1299
 // -------------------------------------------------------------
 const effectiveMenuRate = computed(() => {
-    let base = Number(form.value.menuRateTier) || 0;
-    if (!base) return 0;
-    if (form.value.isMeetingSetup) {
-        if (base === 499) return 799;
-        if (base === 799) return 999;
-        if (base === 999) return 1199;
-        return 1199;
-    }
-    return base;
+    return getEffectiveMenuRate(Number(form.value.menuRateTier) || 0, !!form.value.isMeetingSetup);
 });
 
 // Keep effective menu rate synced in form
@@ -425,21 +387,21 @@ const paxRules = computed(() => {
     const isDoubleHall = venues.filter(v => v !== 'mandap').length >= 2;
     const isSingleHall = venues.filter(v => v !== 'mandap').length === 1;
 
-    let minPax = 80;
-    let maxPax = 180;
+    let minPax: number = PAX_LIMITS.single.min;
+    let maxPax: number = PAX_LIMITS.single.max;
     let label = venues.length === 0 ? 'No Venue Selected' : 'Single Hall';
 
     if (isMandapOnly) {
-        minPax = 15;
-        maxPax = 30;
+        minPax = PAX_LIMITS.mandap.min;
+        maxPax = PAX_LIMITS.mandap.max;
         label = 'Mandap Hall';
     } else if (isDoubleHall) {
-        minPax = 180;
-        maxPax = 500;
+        minPax = PAX_LIMITS.double.min;
+        maxPax = PAX_LIMITS.double.max;
         label = 'Double / Multi Hall';
     } else if (isSingleHall) {
-        minPax = 80;
-        maxPax = 180;
+        minPax = PAX_LIMITS.single.min;
+        maxPax = PAX_LIMITS.single.max;
         label = 'Single Hall';
     }
 
@@ -450,7 +412,7 @@ const paxRules = computed(() => {
     // Meeting Surcharge calculation
     let meetingSurcharge = 0;
     if (form.value.isMeetingSetup && isBelowMin) {
-        meetingSurcharge = isMandapOnly ? 5000 : 20000;
+        meetingSurcharge = isMandapOnly ? MEETING_BELOW_MIN_SURCHARGE.mandap : MEETING_BELOW_MIN_SURCHARGE.banquet;
     }
 
     return {
@@ -477,15 +439,16 @@ const extraFoodingTotal = computed(() => {
     const engBf = (Number(form.value.engagementBreakfastPax) || 0) * FOODING_RATES.engagementBreakfast;
     const regBf = (Number(form.value.regularBreakfastPax) || 0) * FOODING_RATES.regularBreakfast;
     const baina = (Number(form.value.bainaBoxes) || 0) * FOODING_RATES.bainaBox;
+    const hiTea = (Number(form.value.hiTeaPax) || 0) * FOODING_RATES.hiTea;
     const mandapServ = (Number(form.value.mandapServingsPax) || 0) * FOODING_RATES.mandapServing;
-    return engBf + regBf + baina + mandapServ;
+    return engBf + regBf + baina + hiTea + mandapServ;
 });
 
 // 3. Venue Cost (Standalone vs Engagement Bundled)
 const venueTotal = computed(() => {
     if (form.value.isEngagementPackage) {
-        if (form.value.engagementPackageType === 'swarnim') return 45000;
-        if (form.value.engagementPackageType === 'swarnmahal') return 40000;
+        if (form.value.engagementPackageType === 'swarnim') return engagementPackageRates.swarnim;
+        if (form.value.engagementPackageType === 'swarnmahal') return engagementPackageRates.swarnmahal;
         return 0;
     }
     // Sum selected venues
@@ -550,16 +513,18 @@ watch(
 // -------------------------------------------------------------
 // Discount Authorization Matrix:
 // "ALWAYS TELL AMOUNT IN NUMBERS NOT IN %"
-// - Manager / Regular: Max up to 7%
-// - MD & Super Admin (Merged): 12% Slab Available!
+// - Manager: Max 5% (tell amount in numbers)
+// - General Manager (GM): Max 7% (tell amount in numbers)
+// - Above 7%: Harshit's call compulsory, Max 10% by Harshit (tell amount in numbers)
 // -------------------------------------------------------------
 const isMdOrSuperAdmin = computed(() => props.userRole === 'superadmin' || props.userRole === 'md');
-const discountLimitManager = computed(() => Math.round((totalGrossAmount.value * 7) / 100));
-const discountLimitMD = computed(() => Math.round((totalGrossAmount.value * (isMdOrSuperAdmin.value ? 12 : 7)) / 100));
+const discountLimitManager = computed(() => Math.round((totalGrossAmount.value * DISCOUNT_LIMIT_PERCENTS.manager) / 100));
+const discountLimitGM = computed(() => Math.round((totalGrossAmount.value * DISCOUNT_LIMIT_PERCENTS.gm) / 100));
+const discountLimitHarshit = computed(() => Math.round((totalGrossAmount.value * DISCOUNT_LIMIT_PERCENTS.harshit) / 100));
 
 const maxDiscountPercentAllowed = computed(() => {
-    if (isMdOrSuperAdmin.value) return 12; // MD / Super Admin Merger: 12% slab!
-    return 7; // Manager capped at 7%
+    if (isMdOrSuperAdmin.value) return DISCOUNT_LIMIT_PERCENTS.harshit; // Max 10% (Harshit's call)
+    return DISCOUNT_LIMIT_PERCENTS.manager; // Manager capped at 5%
 });
 
 // Live Discount Calculation: Currency First!
@@ -602,27 +567,37 @@ const setDiscountFromPercent = (pct: number) => {
     form.value.discountRupees = Math.round((totalGrossAmount.value * validPct) / 100);
 };
 
-// Authority Tier Determination
+// Authority Tier Determination (Always expose amounts in ₹ numbers, not in %)
 const authorityLevel = computed(() => {
     const pct = calculatedDiscountPercent.value;
 
-    if (pct <= 7.0) {
+    if (pct <= DISCOUNT_LIMIT_PERCENTS.manager) {
         return {
             tier: 'manager' as const,
             title: 'Authorized by Banquet Manager',
             signatureLabel: 'Authorized Signatory - Banquet Manager',
             badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-            maxAllowedText: `Within 7% Standard Limit (Max ₹${discountLimitManager.value.toLocaleString('en-IN')})`,
+            maxAllowedText: `Manager Limit: Max ₹${discountLimitManager.value.toLocaleString('en-IN')}`,
+            isWarning: false,
+        };
+    }
+    if (pct <= DISCOUNT_LIMIT_PERCENTS.gm) {
+        return {
+            tier: 'gm' as const,
+            title: 'Authorized by General Manager (GM)',
+            signatureLabel: 'Authorized Signatory - General Manager (GM)',
+            badgeClass: 'bg-blue-50 text-blue-700 border-blue-200',
+            maxAllowedText: `GM Limit: Max ₹${discountLimitGM.value.toLocaleString('en-IN')}`,
             isWarning: false,
         };
     }
     return {
-        tier: 'md' as const,
-        title: 'MD / Super Admin Special Sign-off',
-        signatureLabel: 'Authorized Signatory - MD / Super Admin',
-        badgeClass: 'bg-purple-50 text-purple-700 border-purple-300',
-        maxAllowedText: `MD / Super Admin Special Sign-off (Max 12% Fixed: ₹${discountLimitMD.value.toLocaleString('en-IN')})`,
-        isWarning: false,
+        tier: 'harshit' as const,
+        title: "Harshit's Call Compulsory",
+        signatureLabel: "Authorized Signatory - Harshit's Approval",
+        badgeClass: 'bg-amber-50 text-amber-800 border-amber-300',
+        maxAllowedText: `Harshit's Call Compulsory (Max ₹${discountLimitHarshit.value.toLocaleString('en-IN')})`,
+        isWarning: true,
     };
 });
 
@@ -739,13 +714,20 @@ watch(balanceDueAmount, (bal) => {
     form.value.balanceDue = bal;
 }, { immediate: true });
 
-// Multi-select toggle helper
+// Multi-select toggle helper (keeps 'lawn' and 'lawn_decor' mutually exclusive)
 const toggleVenue = (venueId: string) => {
     if (isBookingFinalized.value) return;
     const idx = form.value.selectedVenues.indexOf(venueId);
     if (idx > -1) {
         form.value.selectedVenues.splice(idx, 1);
     } else {
+        if (venueId === 'lawn_decor') {
+            const lawnIdx = form.value.selectedVenues.indexOf('lawn');
+            if (lawnIdx > -1) form.value.selectedVenues.splice(lawnIdx, 1);
+        } else if (venueId === 'lawn') {
+            const decorIdx = form.value.selectedVenues.indexOf('lawn_decor');
+            if (decorIdx > -1) form.value.selectedVenues.splice(decorIdx, 1);
+        }
         form.value.selectedVenues.push(venueId);
     }
 };
@@ -863,38 +845,35 @@ const saveAndClose = () => {
 // Print Preview Computed Helpers (Every single detail for voucher)
 // -------------------------------------------------------------
 const currentMenuCatalog = computed<MenuCatalogTier>(() => {
-    const tier = effectiveMenuRate.value;
-    if (tier === 499 || tier === 799 || tier === 999 || tier === 1199) {
-        return menuCatalogs[tier];
-    }
-    return menuCatalogs[799];
+    const tier = Number(form.value.menuRateTier) || effectiveMenuRate.value || 799;
+    return getMenuCatalog(tier);
 });
 
 const selectedVenuesDetailed = computed(() => {
     if (form.value.isEngagementPackage) {
         if (form.value.engagementPackageType === 'swarnim') {
-            return [{ name: 'Swarnim Hall with Decoration + DJ Setup', price: 45000, type: 'Engagement Package' }];
+            return [{ name: 'Swarnim Hall with Decoration + DJ Setup', price: engagementPackageRates.swarnim, type: 'Engagement Package' }];
         }
         if (form.value.engagementPackageType === 'swarnmahal') {
-            return [{ name: 'Swarnmahal Hall with Decoration + DJ Setup', price: 40000, type: 'Engagement Package' }];
+            return [{ name: 'Swarnmahal Hall with Decoration + DJ Setup', price: engagementPackageRates.swarnmahal, type: 'Engagement Package' }];
         }
     }
     return form.value.selectedVenues.map(vId => {
         const found = venueOptions.find(opt => opt.id === vId);
-        return found || { id: vId, name: vId.toUpperCase(), floor: 'Banquet Level', price: 35000, capacityType: 'single' };
+        return found || { id: vId, name: vId.toUpperCase(), floor: 'Banquet Level', price: 40000, capacityType: 'single' };
     });
 });
 
 const selectedDecorDetails = computed(() => {
     const type = form.value.decorPackageType;
     if (type === 'standard') {
-        return { name: 'Standard Decor Package', price: 30000, inclusions: 'DJ Setup + Stage Backdrop + Floral Ambience + Entrance Arch + Selfie Zone' };
+        return { name: 'Standard Decor Package', price: decorPackageRates.standard, inclusions: 'DJ Setup + Stage Backdrop + Floral Ambience + Entrance Arch + Selfie Zone' };
     }
     if (type === 'wedding') {
-        return { name: 'Wedding Mandap Package', price: 48000, inclusions: 'Floral Walkway + Side Gardening + Dual DJ (₹45,000) + Mandap Decor (₹3,000)' };
+        return { name: 'Wedding Decoration Package', price: decorPackageRates.wedding, inclusions: 'Walkway + Side Gardening + Dual DJ + Mandap Decoration' };
     }
     if (type === 'grand') {
-        return { name: 'Grand Royal Theme Package', price: 60000, inclusions: 'Ambient Lights + Canopy Tent + Fresh Flower Decor + Royal Stage + Acoustic Setup + Fooding Decor' };
+        return { name: 'Premium Grand Theme Package', price: decorPackageRates.grand, inclusions: 'Light + Tent + Flower Decoration + Theme Stage + Speaker Setup + Fooding Decoration' };
     }
     return null;
 });
@@ -931,6 +910,14 @@ const extraFoodingItemsDetailed = computed(() => {
             qty: `${form.value.bainaBoxes} Boxes`,
             rate: `₹${FOODING_RATES.bainaBox}/box`,
             total: form.value.bainaBoxes * FOODING_RATES.bainaBox
+        });
+    }
+    if (Number(form.value.hiTeaPax) > 0) {
+        items.push({
+            name: 'Hi Tea Service',
+            qty: `${form.value.hiTeaPax} Pax`,
+            rate: `₹${FOODING_RATES.hiTea}/pax`,
+            total: Number(form.value.hiTeaPax) * FOODING_RATES.hiTea
         });
     }
     if (Number(form.value.mandapServingsPax) > 0) {
@@ -1979,7 +1966,7 @@ const shareOnWhatsApp = () => {
                                                 </div>
                                             </div>
                                             <div class="font-mono font-bold text-[#673DE6] text-right">
-                                                ₹45,000
+                                                ₹{{ engagementPackageRates.swarnim.toLocaleString('en-IN') }}
                                             </div>
                                         </label>
 
@@ -2004,7 +1991,7 @@ const shareOnWhatsApp = () => {
                                                 </div>
                                             </div>
                                             <div class="font-mono font-bold text-[#673DE6] text-right">
-                                                ₹40,000
+                                                ₹{{ engagementPackageRates.swarnmahal.toLocaleString('en-IN') }}
                                             </div>
                                         </label>
                                     </div>
@@ -2142,10 +2129,10 @@ const shareOnWhatsApp = () => {
                                     </span>
                                 </div>
 
-                                <!-- 4 Base Menu Tiers (@499 / @799 / @999 / @1199) -->
-                                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                                <!-- 3 Base Menu Tiers (@599 / @799 / @999) -->
+                                <div class="grid grid-cols-3 gap-2">
                                     <button
-                                        v-for="tier in ([499, 799, 999, 1199] as const)"
+                                        v-for="tier in BASE_MENU_TIERS"
                                         :key="tier"
                                         type="button"
                                         :disabled="isBookingFinalized"
@@ -2165,7 +2152,7 @@ const shareOnWhatsApp = () => {
                                             ₹{{ tier }}
                                         </div>
                                         <div class="text-[9px] truncate" :class="form.menuRateTier === tier ? 'text-purple-100' : 'text-slate-500'">
-                                            {{ tier === 499 ? 'Veg Buffet' : tier === 799 ? 'Royal Deluxe' : tier === 999 ? 'Imperial' : 'Royal Grand' }}
+                                            {{ tier === 599 ? 'Veg Buffet' : tier === 799 ? 'Royal Deluxe' : 'Imperial' }}
                                         </div>
                                     </button>
                                 </div>
@@ -2181,14 +2168,14 @@ const shareOnWhatsApp = () => {
                                     <div class="flex items-center justify-between">
                                         <span class="text-[11px] font-bold text-slate-700">Special Servings & Breakfast Addons</span>
                                         <span class="font-mono text-xs font-bold text-purple-700">
-                                            ₹{{ ((form.engagementBreakfastPax * 200) + (form.regularBreakfastPax * 300) + (form.bainaBoxes * 260) + (form.mandapServingsPax * 60)).toLocaleString('en-IN') }}
+                                            ₹{{ extraFoodingTotal.toLocaleString('en-IN') }}
                                         </span>
                                     </div>
                                     <div class="grid grid-cols-2 gap-2">
                                         <div class="p-2 rounded-lg bg-slate-50 border border-slate-200">
                                             <div class="flex justify-between items-center mb-1">
-                                                <span class="text-[10px] font-bold text-slate-700">Engagement Bf (@₹200)</span>
-                                                <span class="font-mono text-[10px] text-purple-700">₹{{ (form.engagementBreakfastPax * 200).toLocaleString('en-IN') }}</span>
+                                                <span class="text-[10px] font-bold text-slate-700">Engagement Bf (@₹340)</span>
+                                                <span class="font-mono text-[10px] text-purple-700">₹{{ ((form.engagementBreakfastPax || 0) * FOODING_RATES.engagementBreakfast).toLocaleString('en-IN') }}</span>
                                             </div>
                                             <input
                                                 v-model.number="form.engagementBreakfastPax"
@@ -2205,8 +2192,8 @@ const shareOnWhatsApp = () => {
 
                                         <div class="p-2 rounded-lg bg-slate-50 border border-slate-200">
                                             <div class="flex justify-between items-center mb-1">
-                                                <span class="text-[10px] font-bold text-slate-700">Regular Bf (@₹300)</span>
-                                                <span class="font-mono text-[10px] text-purple-700">₹{{ (form.regularBreakfastPax * 300).toLocaleString('en-IN') }}</span>
+                                                <span class="text-[10px] font-bold text-slate-700">Breakfast (@₹350)</span>
+                                                <span class="font-mono text-[10px] text-purple-700">₹{{ ((form.regularBreakfastPax || 0) * FOODING_RATES.regularBreakfast).toLocaleString('en-IN') }}</span>
                                             </div>
                                             <input
                                                 v-model.number="form.regularBreakfastPax"
@@ -2223,8 +2210,8 @@ const shareOnWhatsApp = () => {
 
                                         <div class="p-2 rounded-lg bg-slate-50 border border-slate-200">
                                             <div class="flex justify-between items-center mb-1">
-                                                <span class="text-[10px] font-bold text-slate-700">Baina Box (@₹260)</span>
-                                                <span class="font-mono text-[10px] text-purple-700">₹{{ (form.bainaBoxes * 260).toLocaleString('en-IN') }}</span>
+                                                <span class="text-[10px] font-bold text-slate-700">Baina Box (@₹350)</span>
+                                                <span class="font-mono text-[10px] text-purple-700">₹{{ ((form.bainaBoxes || 0) * FOODING_RATES.bainaBox).toLocaleString('en-IN') }}</span>
                                             </div>
                                             <input
                                                 v-model.number="form.bainaBoxes"
@@ -2241,8 +2228,26 @@ const shareOnWhatsApp = () => {
 
                                         <div class="p-2 rounded-lg bg-slate-50 border border-slate-200">
                                             <div class="flex justify-between items-center mb-1">
+                                                <span class="text-[10px] font-bold text-slate-700">Hi Tea (@₹200)</span>
+                                                <span class="font-mono text-[10px] text-purple-700">₹{{ ((form.hiTeaPax || 0) * FOODING_RATES.hiTea).toLocaleString('en-IN') }}</span>
+                                            </div>
+                                            <input
+                                                v-model.number="form.hiTeaPax"
+                                                type="number"
+                                                min="0"
+                                                :disabled="isBookingFinalized"
+                                                placeholder="Pax count"
+                                                :class="[
+                                                    'w-full h-7 rounded border border-slate-200 px-2 text-xs font-bold',
+                                                    isBookingFinalized ? 'bg-slate-100! cursor-not-allowed select-none' : ''
+                                                ]"
+                                            />
+                                        </div>
+
+                                        <div class="p-2 rounded-lg bg-slate-50 border border-slate-200 col-span-2">
+                                            <div class="flex justify-between items-center mb-1">
                                                 <span class="text-[10px] font-bold text-slate-700">Mandap Servings (@₹60)</span>
-                                                <span class="font-mono text-[10px] text-purple-700">₹{{ (form.mandapServingsPax * 60).toLocaleString('en-IN') }}</span>
+                                                <span class="font-mono text-[10px] text-purple-700">₹{{ ((form.mandapServingsPax || 0) * FOODING_RATES.mandapServing).toLocaleString('en-IN') }}</span>
                                             </div>
                                             <input
                                                 v-model.number="form.mandapServingsPax"
@@ -2432,12 +2437,12 @@ const shareOnWhatsApp = () => {
                                                     class="rounded text-[#673DE6] focus:ring-[#673DE6] disabled:opacity-50"
                                                 />
                                                 <div>
-                                                    <div class="font-bold text-slate-900">Wedding Decor Package</div>
-                                                    <div class="text-[10px] text-slate-500">Walkway, Garden, Dual DJ + Mandap</div>
+                                                    <div class="font-bold text-slate-900">Premium Wedding Decor</div>
+                                                    <div class="text-[10px] text-slate-500">Walkway, Side Gardening, Dual DJ & Mandap</div>
                                                 </div>
                                             </div>
                                             <div class="font-mono font-bold text-slate-900">
-                                                ₹48,000
+                                                ₹{{ decorPackageRates.wedding.toLocaleString('en-IN') }}
                                             </div>
                                         </label>
 
@@ -2457,12 +2462,12 @@ const shareOnWhatsApp = () => {
                                                     class="rounded text-[#673DE6] focus:ring-[#673DE6] disabled:opacity-50"
                                                 />
                                                 <div>
-                                                    <div class="font-bold text-slate-900">Grand Theme Setup</div>
-                                                    <div class="text-[10px] text-slate-500">Light, Tent, Flowers, Theme Stage</div>
+                                                    <div class="font-bold text-slate-900">Premium Grand Theme</div>
+                                                    <div class="text-[10px] text-slate-500">Light, Tent, Flowers, Theme Stage, Speaker, Fooding</div>
                                                 </div>
                                             </div>
                                             <div class="font-mono font-bold text-slate-900">
-                                                ₹60,000
+                                                ₹{{ decorPackageRates.grand.toLocaleString('en-IN') }}
                                             </div>
                                         </label>
                                     </div>
@@ -2476,7 +2481,7 @@ const shareOnWhatsApp = () => {
                                             <input type="checkbox" v-model="form.soundMicSetup" :disabled="isBookingFinalized" class="rounded text-[#673DE6] disabled:opacity-50" />
                                             Sound & Mic Setup
                                         </span>
-                                        <span class="font-mono font-bold text-slate-700">₹7,000</span>
+                                        <span class="font-mono font-bold text-slate-700">₹{{ AV_RATES.soundMic.toLocaleString('en-IN') }}</span>
                                     </label>
 
                                     <label class="flex items-center justify-between p-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs" :class="isBookingFinalized ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'">
@@ -2484,7 +2489,7 @@ const shareOnWhatsApp = () => {
                                             <input type="checkbox" v-model="form.projectorSetup" :disabled="isBookingFinalized" class="rounded text-[#673DE6] disabled:opacity-50" />
                                             Projector & Screen
                                         </span>
-                                        <span class="font-mono font-bold text-slate-700">₹5,000</span>
+                                        <span class="font-mono font-bold text-slate-700">₹{{ AV_RATES.projector.toLocaleString('en-IN') }}</span>
                                     </label>
 
                                     <label class="flex items-center justify-between p-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs" :class="isBookingFinalized ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'">
@@ -2492,7 +2497,7 @@ const shareOnWhatsApp = () => {
                                             <input type="checkbox" v-model="form.ledWallSetup" :disabled="isBookingFinalized" class="rounded text-[#673DE6] disabled:opacity-50" />
                                             LED Video Wall
                                         </span>
-                                        <span class="font-mono font-bold text-slate-700">₹12,000</span>
+                                        <span class="font-mono font-bold text-slate-700">₹{{ AV_RATES.ledWall.toLocaleString('en-IN') }}</span>
                                     </label>
                                 </div>
                             </div>
@@ -2535,15 +2540,15 @@ const shareOnWhatsApp = () => {
                                     </span>
                                 </div>
 
-                                <!-- Manager Discount Slider (Max 7%) -->
+                                <!-- Manager Discount Slider (Always in ₹ numbers, not %) -->
                                 <div class="p-2.5 rounded-lg bg-slate-800/90 border border-slate-700 space-y-2">
                                     <div class="flex items-center justify-between text-xs">
                                         <span class="text-amber-400 font-bold flex items-center gap-1">
                                             <Sliders class="h-3 w-3" />
-                                            <span>Manager Discount (Max 7%):</span>
+                                            <span>Discount (Max ₹{{ (isMdOrSuperAdmin ? discountLimitHarshit : discountLimitManager).toLocaleString('en-IN') }}):</span>
                                         </span>
                                         <span class="font-mono font-bold text-amber-300">
-                                            -₹{{ calculatedDiscountAmount.toLocaleString('en-IN') }} ({{ calculatedDiscountPercent }}%)
+                                            -₹{{ calculatedDiscountAmount.toLocaleString('en-IN') }}
                                         </span>
                                     </div>
 
@@ -2562,10 +2567,10 @@ const shareOnWhatsApp = () => {
                                     />
 
                                     <div class="flex items-center justify-between text-[10px] font-mono text-slate-400">
-                                        <span>0%</span>
-                                        <div class="flex items-center gap-1">
+                                        <span>₹0</span>
+                                        <div class="flex items-center gap-1 flex-wrap justify-center">
                                             <button
-                                                v-for="p in [0, 3, 5, 7]"
+                                                v-for="p in (isMdOrSuperAdmin ? [0, 5, 7, 10] : [0, 3, 5])"
                                                 :key="p"
                                                 type="button"
                                                 :disabled="isBookingFinalized"
@@ -2576,10 +2581,10 @@ const shareOnWhatsApp = () => {
                                                     isBookingFinalized ? 'opacity-50 cursor-not-allowed pointer-events-none' : 'cursor-pointer'
                                                 ]"
                                             >
-                                                {{ p }}%
+                                                ₹{{ Math.round((totalGrossAmount * p) / 100).toLocaleString('en-IN') }}
                                             </button>
                                         </div>
-                                        <span>Max 7% (₹{{ discountLimitManager.toLocaleString('en-IN') }})</span>
+                                        <span>Mgr: ₹{{ discountLimitManager.toLocaleString('en-IN') }}</span>
                                     </div>
                                 </div>
 
@@ -2680,7 +2685,7 @@ const shareOnWhatsApp = () => {
                             </div>
                             <div v-if="calculatedDiscountAmount > 0">
                                 <span class="text-amber-500 text-[10.5px]">Disc:</span>
-                                <strong class="text-amber-700 font-bold ml-1">-₹{{ calculatedDiscountAmount.toLocaleString('en-IN') }} ({{ calculatedDiscountPercent }}%)</strong>
+                                <strong class="text-amber-700 font-bold ml-1">-₹{{ calculatedDiscountAmount.toLocaleString('en-IN') }}</strong>
                             </div>
                             <div>
                                 <span class="text-slate-400 text-[10.5px]">Net:</span>
@@ -2790,7 +2795,7 @@ const shareOnWhatsApp = () => {
                         </div>
                     </div>
 
-                    <!-- Interactive Discount Matrix Controller: Currency-First (12% Strictly for Super Admin) -->
+                    <!-- Interactive Discount Matrix Controller: Currency-First (Always in ₹ Numbers, Not %) -->
                     <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-2xs space-y-4">
                         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
                             <div class="flex items-center gap-2">
@@ -2807,13 +2812,18 @@ const shareOnWhatsApp = () => {
                                         </span>
                                     </div>
                                     <p class="text-[11px] text-slate-500">
-                                        {{ isBookingFinalized ? 'Contract is sealed. Discount structure cannot be altered.' : (isMdOrSuperAdmin ? 'MD / Super Admin Authority: Up to 12% Max Slab Available' : 'Banquet Manager Authority: Up to 7% Maximum Limit') }}
+                                        {{ isBookingFinalized
+                                            ? 'Contract is sealed. Discount structure cannot be altered.'
+                                            : (isMdOrSuperAdmin
+                                                ? `Manager Max: ₹${discountLimitManager.toLocaleString('en-IN')} • GM Max: ₹${discountLimitGM.toLocaleString('en-IN')} • Harshit's Call Compulsory Above (Max ₹${discountLimitHarshit.toLocaleString('en-IN')})`
+                                                : `Banquet Manager Authority: Max ₹${discountLimitManager.toLocaleString('en-IN')}`)
+                                        }}
                                     </p>
                                 </div>
                             </div>
 
                             <!-- Discount Input Direct in Rupees -->
-                            <div class="flex items-center gap-2">
+                            <div class="flex items-center gap-2 flex-wrap">
                                 <div
                                     class="flex items-center gap-1 border border-slate-300 rounded-lg px-2 py-1 transition"
                                     :class="isBookingFinalized ? 'bg-slate-100 opacity-60 cursor-not-allowed' : 'bg-slate-50'"
@@ -2829,10 +2839,10 @@ const shareOnWhatsApp = () => {
                                     />
                                 </div>
                                 <span class="text-xs text-slate-400">or</span>
-                                <!-- Quick Percent Buttons (12% only for MD / Super Admin) -->
-                                <div class="flex items-center gap-1">
+                                <!-- Quick Amount Buttons (No % shown) -->
+                                <div class="flex items-center gap-1 flex-wrap">
                                     <button
-                                        v-for="pct in (isMdOrSuperAdmin ? [0, 3, 5, 7, 10, 12] : [0, 3, 5, 7])"
+                                        v-for="pct in (isMdOrSuperAdmin ? [0, 5, 7, 10] : [0, 3, 5])"
                                         :key="pct"
                                         type="button"
                                         :disabled="isBookingFinalized"
@@ -2845,13 +2855,13 @@ const shareOnWhatsApp = () => {
                                                 : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                                         ]"
                                     >
-                                        {{ pct }}%
+                                        ₹{{ Math.round((totalGrossAmount * pct) / 100).toLocaleString('en-IN') }}
                                     </button>
                                 </div>
                             </div>
                         </div>
 
-                        <!-- The Range Slider with Currency Labels -->
+                        <!-- The Range Slider with Currency Labels (No % shown) -->
                         <div class="py-2">
                             <div class="flex items-center justify-between mb-2">
                                 <span class="text-xs font-bold text-slate-700">
@@ -2859,7 +2869,6 @@ const shareOnWhatsApp = () => {
                                     <strong class="text-emerald-700 text-base font-black font-mono">
                                         ₹{{ calculatedDiscountAmount.toLocaleString('en-IN') }}
                                     </strong>
-                                    <span class="text-xs font-normal text-slate-400 ml-1">({{ calculatedDiscountPercent }}%)</span>
                                 </span>
                                 <span class="text-xs font-semibold" :class="authorityLevel.isWarning ? 'text-amber-700' : 'text-slate-600'">
                                     Sign-off: <strong>{{ authorityLevel.title }}</strong>
@@ -2878,12 +2887,12 @@ const shareOnWhatsApp = () => {
                                 :class="isBookingFinalized ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'"
                             />
 
-                            <!-- Tier Range Indicators -->
-                            <div class="grid grid-cols-3 sm:grid-cols-4 text-[10px] text-slate-500 pt-2 font-mono">
-                                <div>0% (Standard)</div>
-                                <div class="text-center text-emerald-700 font-bold">5% (Manager Tier)</div>
-                                <div class="text-center text-blue-700 font-bold">7% (Max Limit: ₹{{ discountLimitManager.toLocaleString('en-IN') }})</div>
-                                <div v-if="isMdOrSuperAdmin" class="text-right text-purple-700 font-bold">12% (MD / Super Admin: ₹{{ discountLimitMD.toLocaleString('en-IN') }})</div>
+                            <!-- Tier Range Indicators (Always in ₹ Numbers, Not %) -->
+                            <div class="grid grid-cols-2 sm:grid-cols-4 text-[10px] text-slate-500 pt-2 font-mono gap-1">
+                                <div>₹0 (Standard)</div>
+                                <div class="text-center text-emerald-700 font-bold">Manager Max: ₹{{ discountLimitManager.toLocaleString('en-IN') }}</div>
+                                <div v-if="isMdOrSuperAdmin" class="text-center text-blue-700 font-bold">GM Max: ₹{{ discountLimitGM.toLocaleString('en-IN') }}</div>
+                                <div v-if="isMdOrSuperAdmin" class="text-right text-amber-700 font-bold">Harshit Max: ₹{{ discountLimitHarshit.toLocaleString('en-IN') }}</div>
                             </div>
                         </div>
                     </div>
@@ -3395,9 +3404,9 @@ const shareOnWhatsApp = () => {
                                         <span>₹{{ totalGrossAmount.toLocaleString('en-IN') }}</span>
                                     </div>
 
-                                    <!-- Management Concession (if any) -->
+                                    <!-- Management Concession (if any, always tell amount in numbers not in %) -->
                                     <div v-if="calculatedDiscountAmount > 0" class="flex justify-between text-emerald-800 font-bold">
-                                        <span>Authorized Management Concession ({{ calculatedDiscountPercent }}%):</span>
+                                        <span>Authorized Management Concession:</span>
                                         <span>- ₹{{ calculatedDiscountAmount.toLocaleString('en-IN') }}</span>
                                     </div>
 

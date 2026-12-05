@@ -1,4 +1,14 @@
 import type { BanquetInquiry } from './InquiryWizardModal.vue';
+import {
+    VENUE_RATES,
+    ENGAGEMENT_PACKAGE_RATES,
+    DECOR_PACKAGE_RATES,
+    AV_RATES,
+    FOODING_RATES,
+    getEffectiveMenuRate,
+    PAX_LIMITS,
+    MEETING_BELOW_MIN_SURCHARGE,
+} from './pricing';
 
 export interface CompactGuestPayload {
     v: string;             // voucherNo
@@ -16,6 +26,7 @@ export interface CompactGuestPayload {
     eb?: number;           // engagementBreakfastPax
     rb?: number;           // regularBreakfastPax
     bb?: number;           // bainaBoxes
+    ht?: number;           // hiTeaPax
     mb?: number;           // mandapServingsPax
     notes?: string;        // specialArrangements
     sig?: string;          // digitalSignature
@@ -43,6 +54,7 @@ export function encodeGuestPayload(inquiry: BanquetInquiry): string {
             eb: inquiry.engagementBreakfastPax,
             rb: inquiry.regularBreakfastPax,
             bb: inquiry.bainaBoxes,
+            ht: inquiry.hiTeaPax,
             mb: inquiry.mandapServingsPax,
             notes: inquiry.specialArrangements,
             sig: inquiry.digitalSignature,
@@ -92,38 +104,11 @@ export function buildGuestPortalUrl(origin: string, inquiry: BanquetInquiry): st
     return `${origin}/guest/menu-selection?v=${voucher}`;
 }
 
-const VENUE_RATES: Record<string, number> = {
-    swarnmahal: 35000,
-    swarnim: 40000,
-    swadhistam: 30000,
-    lawn: 40000,
-    pisces: 40000,
-    mandap: 5000,
-};
-
-const DECOR_RATES: Record<string, number> = {
-    none: 0,
-    standard: 30000,
-    wedding: 48000,
-    grand: 60000,
-};
-
-const FOODING_RATES = {
-    engagementBreakfast: 200,
-    regularBreakfast: 300,
-    bainaBox: 260,
-    mandapServing: 60,
-    roomPerNight: 2500,
-};
-
 export function getInquiryFinancials(inq: Partial<BanquetInquiry>) {
-    let rate = Number(inq.effectiveMenuRate || inq.menuRate || inq.menuRateTier || 799);
-    if (inq.isMeetingSetup) {
-        if (inq.menuRateTier === 499) rate = 799;
-        else if (inq.menuRateTier === 799) rate = 999;
-        else if (inq.menuRateTier === 999) rate = 1199;
-        else rate = 1199;
-    }
+    const baseTier = Number(inq.menuRateTier || inq.menuRate || inq.effectiveMenuRate || 799);
+    const rate = inq.isMeetingSetup
+        ? getEffectiveMenuRate(baseTier, true)
+        : Number(inq.effectiveMenuRate || inq.menuRate || inq.menuRateTier || 799);
 
     const pax = Number(inq.paxGuaranteed) || 0;
     const foodTotal = pax * rate;
@@ -131,17 +116,18 @@ export function getInquiryFinancials(inq: Partial<BanquetInquiry>) {
     const engBf = (Number(inq.engagementBreakfastPax) || 0) * FOODING_RATES.engagementBreakfast;
     const regBf = (Number(inq.regularBreakfastPax) || 0) * FOODING_RATES.regularBreakfast;
     const baina = (Number(inq.bainaBoxes) || 0) * FOODING_RATES.bainaBox;
+    const hiTea = (Number(inq.hiTeaPax) || 0) * FOODING_RATES.hiTea;
     const mandapServ = (Number(inq.mandapServingsPax) || 0) * FOODING_RATES.mandapServing;
-    const extraFoodTotal = engBf + regBf + baina + mandapServ;
+    const extraFoodTotal = engBf + regBf + baina + hiTea + mandapServ;
 
     let venueTotal = 0;
     if (inq.isEngagementPackage) {
-        if (inq.engagementPackageType === 'swarnim') venueTotal = 45000;
-        else if (inq.engagementPackageType === 'swarnmahal') venueTotal = 40000;
+        if (inq.engagementPackageType === 'swarnim') venueTotal = ENGAGEMENT_PACKAGE_RATES.swarnim;
+        else if (inq.engagementPackageType === 'swarnmahal') venueTotal = ENGAGEMENT_PACKAGE_RATES.swarnmahal;
     } else {
         const venues = inq.selectedVenues || [];
         venueTotal = venues.reduce((sum, vId) => {
-            return sum + (VENUE_RATES[vId] || 35000);
+            return sum + (VENUE_RATES[vId] || 40000);
         }, 0);
     }
 
@@ -149,19 +135,21 @@ export function getInquiryFinancials(inq: Partial<BanquetInquiry>) {
 
     let decorAvTotal = 0;
     if (!inq.isEngagementPackage) {
-        decorAvTotal += DECOR_RATES[inq.decorPackageType || 'standard'] || 0;
+        decorAvTotal += DECOR_PACKAGE_RATES[inq.decorPackageType || 'standard'] || 0;
     }
-    if (inq.soundMicSetup) decorAvTotal += 7000;
-    if (inq.projectorSetup) decorAvTotal += 5000;
-    if (inq.ledWallSetup) decorAvTotal += 12000;
+    if (inq.soundMicSetup) decorAvTotal += AV_RATES.soundMic;
+    if (inq.projectorSetup) decorAvTotal += AV_RATES.projector;
+    if (inq.ledWallSetup) decorAvTotal += AV_RATES.ledWall;
 
     let meetingSurcharge = 0;
     if (inq.isMeetingSetup) {
         const venues = inq.selectedVenues || [];
         const isMandapOnly = venues.length === 1 && venues.includes('mandap');
-        const minPax = isMandapOnly ? 15 : ((venues.filter(v => v !== 'mandap').length >= 2) ? 180 : 80);
-        if (pax < minPax) {
-            meetingSurcharge = isMandapOnly ? 5000 : 20000;
+        const minPax = isMandapOnly
+            ? PAX_LIMITS.mandap.min
+            : (venues.filter(v => v !== 'mandap').length >= 2 ? PAX_LIMITS.double.min : PAX_LIMITS.single.min);
+        if (venues.length > 0 && pax > 0 && pax < minPax) {
+            meetingSurcharge = isMandapOnly ? MEETING_BELOW_MIN_SURCHARGE.mandap : MEETING_BELOW_MIN_SURCHARGE.banquet;
         }
     }
 

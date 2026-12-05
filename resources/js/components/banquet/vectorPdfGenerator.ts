@@ -370,10 +370,10 @@ export async function generateBanquetVoucherVectorPdf(
         doc.text(`₹${data.totalGrossAmount.toLocaleString('en-IN')}`, marginX + contentWidth - 3, lineY, { align: 'right' });
         lineY += 4.5;
 
-        // Management Discount if any
+        // Management Discount if any (always tell amount in numbers, not in %)
         if (data.calculatedDiscountAmount > 0) {
             setFont('bold', 8, [6, 95, 70]); // emerald-800
-            doc.text(`Authorized Management Concession (${data.calculatedDiscountPercent}%):`, marginX + 3, lineY);
+            doc.text('Authorized Management Concession:', marginX + 3, lineY);
             doc.text(`- ₹${data.calculatedDiscountAmount.toLocaleString('en-IN')}`, marginX + contentWidth - 3, lineY, { align: 'right' });
             lineY += 4.5;
         }

@@ -118,15 +118,15 @@ const roleLabels: Record<UserRole, { title: string; badge: string; stepAccess: s
     },
     md: {
         title: 'Managing Director / Super Admin',
-        badge: 'Merged Executive (12% Slab)',
-        stepAccess: 'Full Control, 12% Max Slab Approval & Delete Rights',
+        badge: 'Executive (GM / Harshit Authority)',
+        stepAccess: 'Full Control, GM & Harshit Max Concession Approval & Delete Rights',
         colorClass: 'text-purple-800',
         bgClass: 'bg-purple-50 border-purple-200'
     },
     superadmin: {
         title: 'Managing Director / Super Admin',
-        badge: 'Merged Executive (12% Slab)',
-        stepAccess: 'Full Control, 12% Max Slab Approval & Delete Rights',
+        badge: 'Executive (GM / Harshit Authority)',
+        stepAccess: 'Full Control, GM & Harshit Max Concession Approval & Delete Rights',
         colorClass: 'text-purple-800',
         bgClass: 'bg-purple-50 border-purple-200'
     }
@@ -792,7 +792,7 @@ const banquetHalls = [
         floor: 'Ground Floor (G)',
         badgeClass: 'bg-purple-50 text-[#673DE6] border-purple-200',
         btnClass: 'bg-purple-50 hover:bg-purple-100 text-[#673DE6]',
-        rent: 40000,
+        rent: 45000,
         desc: 'Central AC, grand stage, crystal chandelier lighting, attached VIP dining & washrooms.'
     },
     {
@@ -802,7 +802,7 @@ const banquetHalls = [
         floor: 'Basement (-1)',
         badgeClass: 'bg-blue-50 text-blue-700 border-blue-200',
         btnClass: 'bg-blue-50 hover:bg-blue-100 text-blue-700',
-        rent: 35000,
+        rent: 40000,
         desc: 'Acoustic surround sound, Italian marble flooring, LED stage & attached bridal suite.'
     },
     {
@@ -812,18 +812,18 @@ const banquetHalls = [
         floor: '1st Floor (1)',
         badgeClass: 'bg-amber-50 text-amber-700 border-amber-200',
         btnClass: 'bg-amber-50 hover:bg-amber-100 text-amber-700',
-        rent: 30000,
+        rent: 35000,
         desc: 'Ideal for Tilak, Ring Ceremonies, Seminars, Birthdays, and corporate meetups.'
     },
     {
-        name: 'Royal Garden Lawn',
+        name: 'Royal Garden Lawn (Only Lawn)',
         code: 'lawn',
         capacity: 800,
         floor: 'Open Outdoor',
         badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
         btnClass: 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700',
-        rent: 40000,
-        desc: 'Open garden lawn with fountain, gazebo stage, and fairy canopy lighting.'
+        rent: 60000,
+        desc: 'Open garden lawn (with decoration package @ ₹1,30,000), fountain, gazebo stage & fairy lighting.'
     },
     {
         name: 'Pisces Rooftop Terrace',
@@ -832,7 +832,7 @@ const banquetHalls = [
         floor: 'Rooftop Terrace',
         badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200',
         btnClass: 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700',
-        rent: 40000,
+        rent: 45000,
         desc: 'Open sky panoramic view, ambient mood lighting, mocktail lounge & live BBQ setup.'
     },
     {
@@ -842,7 +842,7 @@ const banquetHalls = [
         floor: 'Ritual Area',
         badgeClass: 'bg-rose-50 text-rose-700 border-rose-200',
         btnClass: 'bg-rose-50 hover:bg-rose-100 text-rose-700',
-        rent: 5000,
+        rent: 8000,
         desc: 'Dedicated sacred mandap ritual zone for traditional wedding & puja ceremonies.'
     },
 ];
@@ -925,7 +925,7 @@ const posPhone = ref('');
 const posGstin = ref('');
 const posPax = ref(100);
 const posPlateRate = ref(799);
-const posHallRent = ref(35000);
+const posHallRent = ref(40000);
 const posDj = ref(false);
 const posDjRate = ref(15000);
 const posDecor = ref(false);
